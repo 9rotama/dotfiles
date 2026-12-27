@@ -38,14 +38,6 @@ function hpr() {
   hunk diff "${base}...HEAD" --watch
 }
 
-# skills は ~/.agents/skills を実体として、Claude Code と Codex の両方へ登録する
-function skills-add() {
-  npx --yes skills@1.5.18 add "$@" \
-    --global \
-    --agent claude-code codex \
-    --yes
-}
-
 # mise
 eval "$(mise activate zsh)"
 
