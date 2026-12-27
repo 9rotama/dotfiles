@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Install yazi plugins declared in ~/.config/yazi/package.toml.
+# Re-runs on `chezmoi apply` whenever package.toml changes.
+# package.toml hash: {{ include "dot_config/yazi/package.toml" | sha256sum }}
+
+set -euo pipefail
+
+if ! command -v ya >/dev/null 2>&1; then
+  echo "[install-yazi-plugins] ya CLI not found; skipping" >&2
+  exit 0
+fi
+
+ya pkg install

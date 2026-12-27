@@ -1,0 +1,7 @@
+shared-skills/**
+
+# このリポジトリ向けの指示書と説明。~/ に配置すると全プロジェクトで読み込まれるため除外する
+CLAUDE.md
+AGENTS.md
+README.md
+SETUP.md

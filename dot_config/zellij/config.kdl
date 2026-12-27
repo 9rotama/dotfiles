@@ -1,0 +1,23 @@
+theme "ansi"
+
+simplified_ui true
+keybinds {
+  // Alt+矢印のデフォルト(MoveFocusOrTab 等)を解除し、
+  // シェルの単語移動(Alt+←/→)に解放する。pane移動は Alt+hjkl が残る。
+  // default では shared_except "locked" 内に定義されているので、同じ場所で unbind する
+  shared_except "locked" {
+    unbind "Alt Left"
+    unbind "Alt Right"
+    unbind "Alt Up"
+    unbind "Alt Down"
+  }
+
+  normal {
+    bind "Super Left" { GoToPreviousTab; }
+    bind "Super Right" { GoToNextTab; }
+    bind "Alt Super Left" { MoveFocus "Left"; }
+    bind "Alt Super Right" { MoveFocus "Right"; }
+    bind "Alt Super Up" { MoveFocus "Up"; }
+    bind "Alt Super Down" { MoveFocus "Down"; }
+  }
+}

@@ -1,0 +1,24 @@
+onboarding = false
+[theme]
+name = "catppuccin"
+auto_switch = true
+dark_name = "catppuccin"
+light_name = "catppuccin-latte"
+
+[keys]
+prefix = "ctrl+a"
+split_vertical = "prefix+backslash"
+# tab 切り替えはデフォルトの prefix+p / prefix+n を使用
+# workspace(spaces) 切り替えを prefix に割り当て、ghostty 側で cmd+矢印から変換して呼ぶ
+previous_workspace = "prefix+comma"
+next_workspace = "prefix+plus"
+
+[[keys.command]]
+key = "alt+g"
+type = "pane"
+command = "lazygit"
+description = "run lazygit"
+
+[ui]
+mouse_scroll_lines = 1
+prompt_new_tab_name = false

@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+import re
+import sys
+
+
+STATUS_LINE = (
+    'status_line = ["model-with-reasoning", "current-dir", "git-branch", '
+    '"context-remaining", "five-hour-limit", "weekly-limit"]'
+)
+
+
+def table_end(lines, start):
+    for index in range(start + 1, len(lines)):
+        if re.match(r"^\s*\[", lines[index]):
+            return index
+    return len(lines)
+
+
+def assignment_end(lines, start, end):
+    balance = 0
+    seen_array = False
+    for index in range(start, end):
+        balance += lines[index].count("[") - lines[index].count("]")
+        seen_array = seen_array or "[" in lines[index]
+        if seen_array and balance <= 0:
+            return index + 1
+    return start + 1
+
+
+def set_root_value(lines, key, value):
+    assignment = f"{key} = {value}\n"
+    first_table = next(
+        (index for index, line in enumerate(lines) if re.match(r"^\s*\[", line)),
+        len(lines),
+    )
+    for index in range(first_table):
+        if re.match(rf"^\s*{re.escape(key)}\s*=", lines[index]):
+            lines[index] = assignment
+            return
+    lines.insert(first_table, assignment)
+
+
+def set_table_value(lines, table, key, value):
+    header = f"[{table}]"
+    start = next(
+        (index for index, line in enumerate(lines) if line.strip() == header),
+        None,
+    )
+    assignment = f"{key} = {value}\n"
+    if start is None:
+        if lines and lines[-1].strip():
+            lines.append("\n")
+        lines.extend((f"{header}\n", assignment))
+        return
+
+    end = table_end(lines, start)
+    for index in range(start + 1, end):
+        if re.match(rf"^\s*{re.escape(key)}\s*=", lines[index]):
+            lines[index] = assignment
+            return
+    lines.insert(end, assignment)
+
+
+text = sys.stdin.read()
+# Let Codex choose its light/dark theme from the terminal appearance.
+text = re.sub(r'(?ms)^\[tui\]\n(.*?)(?=^\[|\Z)', lambda match: re.sub(r'^theme\s*=.*\n', '', match.group(0), flags=re.MULTILINE), text)
+lines = text.splitlines(keepends=True)
+tui_start = next(
+    (index for index, line in enumerate(lines) if re.match(r"^\s*\[tui\]\s*(?:#.*)?$", line.rstrip("\n"))),
+    None,
+)
+
+if tui_start is None:
+    if text and not text.endswith("\n"):
+        text += "\n"
+    if text and not text.endswith("\n\n"):
+        text += "\n"
+    sys.stdout.write(f"{text}[tui]\n{STATUS_LINE}\n")
+    raise SystemExit
+
+tui_end = table_end(lines, tui_start)
+status_start = next(
+    (
+        index
+        for index in range(tui_start + 1, tui_end)
+        if re.match(r"^\s*status_line\s*=", lines[index])
+    ),
+    None,
+)
+
+if status_start is None:
+    insert_at = tui_end
+    lines.insert(insert_at, f"{STATUS_LINE}\n")
+else:
+    status_end = assignment_end(lines, status_start, tui_end)
+    lines[status_start:status_end] = [f"{STATUS_LINE}\n"]
+
+set_root_value(lines, "default_permissions", '"workspace"')
+set_table_value(lines, "permissions.workspace.filesystem", '":minimal"', '"read"')
+set_table_value(lines, "permissions.workspace.filesystem", '":workspace_roots"', '"write"')
+set_table_value(lines, "permissions.workspace.network.domains", '"api.github.com"', '"allow"')
+
+sys.stdout.write("".join(lines))

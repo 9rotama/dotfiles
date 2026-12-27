@@ -1,0 +1,113 @@
+export LANG=en_US.UTF-8
+
+# zshrc を読み直すたびに PATH が重複して伸びるのを防ぐ
+typeset -U path PATH
+export PATH="$HOME/.local/bin:$PATH"
+export PATH="/opt/homebrew/opt/trash/bin:$PATH"
+export PATH="$(go env GOPATH)/bin:$PATH"
+export EDITOR="hx"
+export XDG_CONFIG_HOME="$HOME/.config"
+
+# pure prompt config
+PURE_PROMPT_SYMBOL="( っ °､｡)っ ❯"
+
+# sheldon (plugin manager)
+eval "$(sheldon source)"
+
+# completions
+autoload -Uz compinit && compinit
+
+# aliases
+alias hs="history | grep"
+alias ls="lsd -lha --color=auto"
+alias lst="lsd -lha --tree --color=auto"
+alias lstc="lsd --tree --color=auto --icon=never"
+alias lg="lazygit"
+alias ld="lazydocker"
+alias g='ghq-fzf'
+alias hxc="hx ."
+alias v="nvim ."
+alias hd="hunk diff --watch"
+alias hsh="hunk show --watch"
+
+# main の先端ではなく分岐点と比べ、PR に入る差分だけを出す。引数で基準ブランチを変えられる
+function hpr() {
+  local base="${1:-$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)}"
+  # オフラインでも差分は見たいので、fetch の失敗では止めない
+  git fetch --quiet "${base%%/*}" "${base#*/}" 2>/dev/null || echo "hpr: ${base} を fetch できなかったので手元の状態で比べる" >&2
+  hunk diff "${base}...HEAD" --watch
+}
+
+# skills は ~/.agents/skills を実体として、Claude Code と Codex の両方へ登録する
+function skills-add() {
+  npx --yes skills@1.5.18 add "$@" \
+    --global \
+    --agent claude-code codex \
+    --yes
+}
+
+# mise
+eval "$(mise activate zsh)"
+
+
+function paws {
+    local profile=$(perl -nle 'print $1 if /^[[](?:profile\s+)?([^]]+)/' ~/.aws/config | peco)
+    if [ -n "$profile" ]; then
+        AWS_PROFILE=$profile
+        export AWS_PROFILE
+        echo "AWS_PROFILE is now $AWS_PROFILE"
+    fi
+}
+
+function penv {
+    local appenv=$( (echo development; echo staging; echo production) | peco)
+    if [ -n "$appenv" ]; then
+        APP_ENV=$appenv
+        export APP_ENV
+        echo "APP_ENV is now $APP_ENV"
+    fi
+}
+
+function ghq-fzf() {
+  local repo=$(ghq list | fzf --preview "ls $(ghq root)/{}")
+  if [ -n "$repo" ]; then
+    cd "$(ghq root)/$repo"
+  fi
+}
+
+
+# herdr の入力待ちシェル pane すべてで zsh を再起動し、zshrc の変更を反映する
+# source の再実行は sheldon のプラグインを二重読み込みするため exec で置き換える
+function zr() {
+  if [[ -n $HERDR_ENV ]]; then
+    local pane
+    for pane in ${(f)"$(herdr pane list 2>/dev/null | jq -r '.result.panes[].pane_id')"}; do
+      [[ -z $pane || $pane == $HERDR_PANE_ID ]] && continue
+      # foreground が shell 自身の pane だけが入力待ち。claude や hx が動く pane には送らない
+      herdr pane process-info --pane "$pane" 2>/dev/null \
+        | jq -e '.result.process_info.foreground_process_group_id == .result.process_info.shell_pid' >/dev/null \
+        || continue
+      herdr pane run "$pane" 'exec zsh -l' >/dev/null
+    done
+  fi
+  exec zsh -l
+}
+
+function cza() {
+  zmodload -F zsh/stat b:zstat
+  local before after
+  before=$(zstat +mtime -- ~/.zshrc 2>/dev/null)
+  chezmoi apply "$@" || return
+  after=$(zstat +mtime -- ~/.zshrc 2>/dev/null)
+  [[ $before == $after ]] && return
+  print -P "%F{yellow}.zshrc updated: reloading herdr shell panes%f"
+  zr
+}
+
+# カレント以下のファイルを fzf で選んで、macOS の既定アプリで開く
+function of() {
+  local file=$(fd --type f --hidden --exclude .git | fzf --preview "head -100 {}")
+  if [ -n "$file" ]; then
+    open "$file"
+  fi
+}

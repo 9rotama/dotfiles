@@ -1,0 +1,10 @@
+# style name or JSON path (default "auto")
+style: "auto"
+# mouse support (TUI-mode only)
+mouse: false
+# use pager to display markdown
+pager: false
+# word-wrap at width (0 = 端末幅に追従。日本語は1文字2セル分を使うため固定80だと極端に狭い)
+width: 0
+# show all files, including hidden and ignored.
+all: false

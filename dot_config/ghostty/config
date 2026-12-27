@@ -1,0 +1,54 @@
+theme = dark:Catppuccin Mocha,light:Catppuccin Latte
+font-family = "Kurogoma Gothic S"
+
+font-feature = -dlig
+font-size = 14
+font-thicken = true
+
+window-padding-x = 8
+window-padding-y = 8
+unfocused-split-opacity = 0.6
+split-divider-color = #585b70
+background-blur = true
+background-opacity = 1
+
+macos-titlebar-proxy-icon = visible
+macos-titlebar-style = hidden
+macos-icon = blueprint
+# Ghostty 起動時の最初のターミナルだけ herdr を立ち上げる。
+# 以降の新規ウィンドウ/タブは通常のシェルになる。
+# GUI 起動時の PATH に Homebrew が含まれないため絶対パスで指定する。
+initial-command = /opt/homebrew/bin/herdr
+
+shell-integration = detect
+window-inherit-working-directory = true
+
+
+# cmd+矢印を herdr の prefix シーケンス(ctrl+a=\x01)に変換して送る
+# (ghostty は cmd 修飾を pty に転送しないため、直接 herdr のキーには届かない)
+# left=previous_tab(prefix+p) / right=next_tab(prefix+n)
+# up=previous_workspace(prefix+comma) / down=next_workspace(prefix+plus)
+keybind = cmd+arrow_left=text:\x01p
+keybind = cmd+arrow_right=text:\x01n
+keybind = cmd+arrow_up=text:\x01,
+keybind = cmd+arrow_down=text:\x01+
+
+# cmd+alt+矢印 → herdr pane 移動(prefix+h/j/k/l)
+keybind = cmd+alt+arrow_left=text:\x01h
+keybind = cmd+alt+arrow_down=text:\x01j
+keybind = cmd+alt+arrow_up=text:\x01k
+keybind = cmd+alt+arrow_right=text:\x01l
+
+# Shift+Enter を改行として送る（Claude Code などで複数行入力するため）
+keybind = shift+enter=text:\n
+
+macos-option-as-alt = true
+
+cursor-style = block
+
+mouse-scroll-multiplier = 1
+
+# カーソル軌跡シェーダー (https://github.com/sahaj-b/ghostty-cursor-shaders)
+custom-shader = shaders/cursor_warp.glsl
+# フォーカス喪失時にカーソル形状が変わりアニメーションが停止するのを防ぐ
+custom-shader-animation = always

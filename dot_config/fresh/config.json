@@ -1,0 +1,8 @@
+{
+  "theme": "catppuccin-mocha",
+  "keybindings": [
+    { "chord": "C-g d", "action": "start_review_diff", "when": "normal" },
+    { "chord": "C-g g", "action": "start_live_grep", "when": "normal" },
+    { "chord": "C-g f", "action": "start_git_find_file", "when": "normal" }
+  ]
+}

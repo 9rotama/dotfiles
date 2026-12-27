@@ -1,0 +1,6 @@
+#!/bin/sh
+# plist hash: {{ include "private_Library/LaunchAgents/dev.9rtm.wt-gc.plist.tmpl" | sha256sum }}
+# plistを置くだけではlaunchdが読み込まないため、変更時に再登録する
+plist="$HOME/Library/LaunchAgents/dev.9rtm.wt-gc.plist"
+launchctl bootout "gui/$(id -u)" "$plist" 2>/dev/null
+launchctl bootstrap "gui/$(id -u)" "$plist"

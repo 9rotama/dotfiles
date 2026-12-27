@@ -1,0 +1,11 @@
+[tools]
+ni = "latest"
+node = "latest"
+"npm:pulls.review" = { version = "latest", allow_low_downloads = true }
+"npm:skills" = "latest"
+pnpm = "latest"
+uv = "latest"
+yarn = "1"
+
+[settings]
+idiomatic_version_file_enable_tools = ["node"]

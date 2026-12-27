@@ -1,0 +1,95 @@
+#!/bin/bash
+# ghq配下のgit worktreeのうち、作業が終わったものを回収する。
+#
+# 回収条件（すべて満たすもの）:
+#   - メインworktreeではなく、lockされていない
+#   - ブランチがデフォルトブランチに含まれる、またはPRがMERGEDでローカルのHEADがPRのheadと一致する
+#   - 未コミットの変更・未追跡ファイルがない（ignoredは除く）
+#   - そのディレクトリ配下をカレントにしているプロセスがない（Rexのタブが開いたままなど）
+#
+# 使い方: wt-gc [--dry-run]
+
+set -u
+
+dry_run=0
+[ "${1:-}" = "--dry-run" ] && dry_run=1
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
+
+# プロセスごとにlsof +Dを走らせるとnode_modulesの走査で極端に遅くなるため、cwdの一覧を一度だけ取る
+busy_cwds=$(lsof -a -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+
+is_busy() {
+  printf '%s\n' "$busy_cwds" | grep -qxF -e "$1" && return 0
+  printf '%s\n' "$busy_cwds" | grep -qF -e "$1/"
+}
+
+default_branch() {
+  local ref
+  ref=$(git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) && { echo "$ref"; return; }
+  for b in origin/main origin/master main master; do
+    git -C "$1" rev-parse --verify -q "$b" >/dev/null && { echo "$b"; return; }
+  done
+}
+
+removed=0
+
+main_repos=$(ghq list -p | while read -r r; do
+  git -C "$r" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p'
+done | sort -u)
+
+for main in $main_repos; do
+  [ "$(git -C "$main" worktree list | wc -l)" -gt 1 ] || continue
+
+  git -C "$main" fetch --prune --quiet origin 2>/dev/null
+  base=$(default_branch "$main")
+  [ -n "$base" ] || { log "skip repo (no default branch): $main"; continue; }
+
+  # porcelainの各ブロックを「path<TAB>branch<TAB>locked」の1行にする
+  # パイプでwhileに渡すとサブシェルになりremovedが数えられないため、プロセス置換で渡す
+  while IFS=$'\t' read -r path branch locked; do
+    branch=${branch#refs/heads/}
+    [ "$locked" = 1 ] && continue
+    [ -n "$branch" ] || continue
+    [ -d "$path" ] || continue
+    # Codexアプリは自前でworktreeを管理しており、外から消すとスレッドとの対応が壊れるため触らない
+    case "$path" in "$HOME/.codex/"*) continue ;; esac
+
+    if [ -n "$(git -C "$path" status --porcelain 2>/dev/null)" ]; then
+      continue
+    fi
+    if is_busy "$path"; then
+      continue
+    fi
+
+    merged=0
+    if git -C "$main" merge-base --is-ancestor "$branch" "$base" 2>/dev/null; then
+      merged=1
+    else
+      # squash mergeはancestorにならないため、PRのheadとローカルのHEADが一致する場合だけマージ済みとみなす
+      pr_head=$(cd "$main" && gh pr list --head "$branch" --state merged --json headRefOid -q '.[0].headRefOid' </dev/null 2>/dev/null)
+      [ -n "$pr_head" ] && [ "$pr_head" = "$(git -C "$path" rev-parse HEAD)" ] && merged=1
+    fi
+    [ "$merged" = 1 ] || continue
+
+    if [ "$dry_run" = 1 ]; then
+      log "would remove: $path ($branch)"
+      continue
+    fi
+
+    # git worktree removeは即時削除になるため、復元できるようtrashへ送ってから登録を消す
+    trash "$path" && git -C "$main" worktree prune &&
+      git -C "$main" branch -D "$branch" >/dev/null 2>&1
+    log "removed: $path ($branch)"
+    removed=$((removed + 1))
+  done < <(git -C "$main" worktree list --porcelain | awk '
+    /^worktree /{p=substr($0,10); b=""; l=0}
+    /^branch /{b=substr($0,8)}
+    /^locked/{l=1}
+    /^$/{if(p!="")print p "\t" b "\t" l; p=""}
+    END{if(p!="")print p "\t" b "\t" l}' | tail -n +2)
+done
+
+if [ "$removed" -gt 0 ]; then
+  osascript -e "display notification \"${removed}個のworktreeを回収しました（ゴミ箱から復元可）\" with title \"wt-gc\"" 2>/dev/null
+fi

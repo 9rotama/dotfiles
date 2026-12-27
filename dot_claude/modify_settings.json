@@ -1,0 +1,127 @@
+#!/bin/sh
+# chezmoi modify_ script for ~/.claude/settings.json
+#
+# 現在の実ファイルが stdin で渡され、stdout が新しい内容になる。
+# dotfiles で強制するキー（$schema / permissions / spinnerVerbs）だけ上書きし、
+# theme は未設定時のみ既定値を入れる。それ以外（model / effortLevel / enabledPlugins など Claude Code が UI で書き換えるキー）は実ファイルの値を素通しする。
+# → UI でいじっても apply 時に conflict しない。
+#
+# 要 jq。
+
+jq -s '
+  (.[0] // {})
+  | .["$schema"] = "https://json.schemastore.org/claude-code-settings.json"
+  | del(.outputStyle)
+  | .theme //= "custom:catppuccin-mocha"
+  | .permissions = {
+      "allow": [
+        "Bash(npm run lint)",
+        "Bash(npm run test:*)",
+        "Bash(gh pr view:*)",
+        "Bash(gh pr diff:*)",
+        "Bash(gh pr list:*)",
+        "Bash(gh pr checks:*)",
+        "Bash(gh issue view:*)",
+        "Bash(gh issue list:*)",
+        "Bash(gh run view:*)",
+        "Bash(gh run list:*)",
+        "Bash(gh repo view:*)",
+        "Bash(git diff:*)",
+        "Bash(git log:*)",
+        "Bash(git add:*)",
+        "Bash(git status:*)",
+        "Bash(git branch:*)",
+        "Bash(git checkout:*)",
+        "Bash(git switch:*)",
+        "Bash(git merge:*)",
+        "Bash(git stash:*)",
+        "Bash(git fetch:*)",
+        "Bash(git tag:*)",
+        "Bash(git cherry-pick:*)",
+        "Bash(git commit)",
+        "Bash(git commit:*)",
+        "Bash(git push)",
+        "Bash(git push:*)",
+        "Bash(ls:*)",
+        "Bash(cd:*)",
+        "Bash(find:*)",
+        "Bash(cat:*)",
+        "Bash(mkdir:*)",
+        "Bash(tree:*)",
+        "Bash(grep:*)",
+        "Bash(wc:*)",
+        "Bash(head:*)",
+        "Bash(tail:*)",
+        "Bash(echo:*)",
+        "WebSearch",
+        "WebFetch(domain:*)"
+      ],
+      "deny": [
+        "Bash(sudo:*)",
+        "Bash(npm publish:*)",
+        "Bash(psql:*)",
+        "Bash(mysql:*)",
+        "Bash(rm:*)",
+        "Bash(rm -rf:*)",
+        "Bash(op)",
+        "Bash(op:*)",
+        "Bash(curl)",
+        "Bash(curl:*)"
+      ],
+      "ask": [
+        "Bash(git push --force*)",
+        "Bash(git push -f*)",
+        "Bash(git push * --force*)",
+        "Bash(git push * -f)",
+        "Bash(git push * -f *)",
+        "Bash(git reset:*)",
+        "Bash(git rebase:*)"
+      ],
+      "defaultMode": "auto"
+    }
+  | .sandbox = {
+      "enabled": false
+    }
+  | .autoMemoryEnabled = false
+  # サブエージェント(組込みの Explore/Plan、teammate、workflow agent を含む)を opus に固定する。
+  # FORCE=1 でエージェント定義の model と Agent tool の model 指定を無視する。メインの model には影響しない。
+  | .env = ((.env // {}) + {
+      "CLAUDE_CODE_SUBAGENT_MODEL": "opus",
+      "CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "1"
+    })
+  # .env* の拒否は permissions.deny ではなく hook で行う（.env.example だけ通すため）。
+  | .hooks = {
+      "PreToolUse": [
+        {
+          "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit",
+          "hooks": [
+            { "type": "command", "command": "python3 \"$HOME/.claude/hooks/env-guard.py\"" }
+          ]
+        }
+      ]
+    }
+  | .statusLine = {
+      "type": "command",
+      "command": "python3 \"$HOME/.claude/statusline.py\""
+    }
+  | .spinnerVerbs = {
+      "mode": "replace",
+      "verbs": [
+        "(｀・ω・´)",
+        "(´・ω・`)",
+        "( ˘ω˘ )",
+        "(*´▽`*)",
+        "(；´Д`)",
+        "( ﾟДﾟ)",
+        "(´;ω;`)",
+        "٩( '"'"'ω'"'"' )و",
+        "(｡•̀ᴗ-)✧",
+        "( ˙꒳​˙ )",
+        "\\(^o^)/",
+        "(´-ω-`)",
+        "( ・ᴗ・ )",
+        "(; ・`д・´)",
+        "(*˘︶˘*)"
+      ]
+    }
+'
