@@ -106,8 +106,13 @@ paneに入力するコマンドは次のとおり。
   - codex: `codex "$(cat PROMPT_FILE)"`。セッションIDは起動後に特定する（後述）。
   - 初期プロンプトが無ければ、`"$(cat PROMPT_FILE)"`を付けない。
 - nvim: `nvim .`。差分はnvimの中で`<leader>gv`（diffview）を使って見る。
-- 開発サーバ: プロジェクトの開発コマンド。
-- Storybook: プロジェクトの`storybook`スクリプト。開発サーバとポートが衝突する場合は、プロジェクトの方針に従って別ポートを指定する。
+- 開発サーバ: プロジェクトの開発コマンド。先頭に`BROWSER=none `を付ける（例: `BROWSER=none pnpm dev`）。
+- Storybook: プロジェクトの`storybook`スクリプト。先頭に`BROWSER=none `を付ける（例: `BROWSER=none pnpm storybook`）。開発サーバとポートが衝突する場合は、プロジェクトの方針に従って別ポートを指定する。
+
+開発サーバとStorybookはプロセスだけ起動し、ブラウザを開かない。
+URLは`rex-send.sh --wait-url`の出力から報告する。
+Storybookは起動時にChromeをAppleScriptで開く。そのため、chrome-devtools-mcpのChromeが起動していると、普段のプロファイルではなくそちらのウィンドウに開き、フォーカスも奪う。
+`--no-open`ではなく`BROWSER=none`を使うのは、npmとpnpmで追加引数の渡し方（`--`の要否）が違っても同じ書き方で済み、Viteなど`BROWSER`を見る開発サーバにも効くため。
 
 ### 手順
 
