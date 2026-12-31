@@ -22,7 +22,7 @@ done
 CMD=${1:-}
 [ -n "$SESSION" ] && [ -n "$BLOCK" ] && [ -n "$CMD" ] || { echo "-s, -b and CMD are required" >&2; exit 2; }
 
-cap() { rex capture -s "$SESSION" -b "$BLOCK" --trim 2>/dev/null || true; }
+cap() { rex capture -s "$SESSION" -b "$BLOCK" --trim "$@" 2>/dev/null || true; }
 
 # 固定の sleep ではなく、画面に何か出て約 0.45 秒変わらなくなったらプロンプトとみなす。
 # 「Last login」だけの時点や、プラグインの遅延読み込みでプロンプトが描き直される途中で送らないため。
@@ -40,15 +40,25 @@ while [ $SECONDS -lt $deadline ]; do
 done
 [ $ready = 1 ] || { echo "shell prompt did not appear in $BLOCK" >&2; cap | tail -5 >&2; exit 1; }
 
+before=$(cap --unwrap)
 rex send -s "$SESSION" -b "$BLOCK" "$CMD"
 rex send-key -s "$SESSION" -b "$BLOCK" enter
 
 [ -z "$URL_TIMEOUT" ] && exit 0
 
 URL_RE="https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):[0-9]+(/[^[:space:])\"'>]*)?"
+# 送信前の画面と食い違う最初の行から後ろだけを返す。
+# 画面全体から探さないのは、capture がスクロールバックも含み、前回の起動時の URL を拾うため。
+# 行数で区切らないのは、画面を消去する開発サーバだと行数が減り、新しい URL を見落とすため。
+new_output() {
+  awk 'NR == FNR { old[FNR] = $0; n = FNR; next }
+       !changed && FNR <= n && $0 == old[FNR] { next }
+       { changed = 1; print }' <(printf '%s\n' "$before") <(cap --unwrap)
+}
+
 deadline=$((SECONDS + URL_TIMEOUT))
 while [ $SECONDS -lt $deadline ]; do
-  url=$(cap | grep -oE "$URL_RE" | head -1 || true)
+  url=$(new_output | grep -oE "$URL_RE" | head -1 || true)
   [ -n "$url" ] && { echo "$url"; exit 0; }
   sleep 0.5
 done

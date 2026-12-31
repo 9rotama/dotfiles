@@ -63,7 +63,7 @@ Rexはレイアウトの作成と表示だけに使う。
 Rexの操作は、このスキルの`scripts/`にある2つのスクリプトで行う。
 `rex`スキルや`rex --help`は毎回読まない。スクリプトが失敗し、原因がRexのCLIにありそうなときだけ読む。
 
-- `scripts/rex-layout.sh`: タブと3〜4つのpaneを作り、各paneのプロンプトを待ってから、渡されたコマンドを並行して入力する。window・block IDをJSONで出す。
+- `scripts/rex-layout.sh`: タブと3〜4つのpaneを作り、各paneのプロンプトを待ってから、渡されたコマンドを並行して入力する。window・block IDをJSONで出す。`--wait-url SEC`を付けると、渡した開発サーバとStorybookのURLも`dev_url`・`storybook_url`に入る。paneの分割に失敗したら、作りかけのタブを自分で閉じる。
 - `scripts/rex-send.sh`: 1つのpaneでプロンプトを待ってコマンドを入力する。`--wait-url SEC`を付けると、localhostの待ち受けURLが出るまで待ってURLを出す。出なければ画面の末尾を出して終了コード3で終わる。
 
 スクリプトの場所は`~/.agents/skills/rex-worktree/scripts/`。
@@ -112,7 +112,7 @@ paneに入力するコマンドは次のとおり。
 - Storybook: プロジェクトの`storybook`スクリプト。先頭に`BROWSER=none `を付ける（例: `BROWSER=none pnpm storybook`）。開発サーバとポートが衝突する場合は、プロジェクトの方針に従って別ポートを指定する。
 
 開発サーバとStorybookはプロセスだけ起動し、ブラウザを開かない。
-URLは`rex-send.sh --wait-url`の出力から報告する。
+URLは`--wait-url`の出力から報告する。
 Storybookは起動時にChromeをAppleScriptで開く。そのため、chrome-devtools-mcpのChromeが起動していると、普段のプロファイルではなくそちらのウィンドウに開き、フォーカスも奪う。
 `--no-open`ではなく`BROWSER=none`を使うのは、npmとpnpmで追加引数の渡し方（`--`の要否）が違っても同じ書き方で済み、Viteなど`BROWSER`を見る開発サーバにも効くため。
 
@@ -127,32 +127,42 @@ Storybookは起動時にChromeをAppleScriptで開く。そのため、chrome-de
    ```sh
    S=~/.agents/skills/rex-worktree/scripts
    "$S/rex-layout.sh" -s "$REX_BLOCK" -w "$WT" -n NAME [--storybook] \
-     [--chat "$CHAT_CMD"] > "$SCRATCH/layout.json" &
+     [--chat "$CHAT_CMD"] > "$SCRATCH/layout.json" & LAYOUT_P=$!
    <プロジェクトの依存の導入・環境ファイルの準備>   # 出力はこのツールに残る
-   wait
+   wait "$LAYOUT_P" || echo "layout: exit $?"
    cat "$SCRATCH/layout.json"
    ```
 
    `rex-layout.sh`は、チャット・nvim・開発サーバ（とStorybook）のpaneを開き、nvimには`nvim .`を入力する。
    `--chat`を渡したときだけチャットを起動する。開発サーバとStorybookのpaneはシェルのまま残す。
+   新しいタブにはフォーカスが移る。移さないよう頼まれた場合だけ`--no-focus`を付ける。
 4. 依存の導入が終わったら、残りのpaneへ並行してコマンドを送る。
 
    ```sh
-   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$DEV_B" --wait-url 90 -- "$DEV_CMD" &
-   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$SB_B" --wait-url 120 -- "$SB_CMD" &
-   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$CHAT_B" -- "$CHAT_CMD" &   # 3で起動していなければ
-   wait
+   block() { jq -r ".$1" "$SCRATCH/layout.json"; }
+   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$(block dev)" --wait-url 90 -- "$DEV_CMD" > "$SCRATCH/dev.url" & DEV_P=$!
+   # Storybookがあれば
+   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$(block storybook)" --wait-url 120 -- "$SB_CMD" > "$SCRATCH/sb.url" & SB_P=$!
+   # 3でチャットを起動していなければ
+   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$(block chat)" -- "$CHAT_CMD" & CHAT_P=$!
+   wait "$DEV_P" || echo "dev: exit $?"
+   wait "$SB_P" || echo "storybook: exit $?"
+   wait "$CHAT_P" || echo "chat: exit $?"
+   echo "dev: $(cat "$SCRATCH/dev.url")"; echo "storybook: $(cat "$SCRATCH/sb.url")"
    ```
+
+   引数なしの`wait`を使わないのは、失敗やURL待ちのタイムアウト（終了コード3）を拾えないため。
 
 チャットを手順3で起動するか4で起動するかは、初期プロンプトの有無で決める。
 
 - 初期プロンプトが無い: 手順3で起動する。ユーザーは依存の導入を待たずにチャットを使える。
 - 初期プロンプトがある: 手順4で起動する。チャットのエージェントが、導入中の`node_modules`の上で検証や再導入を始めて衝突しないようにするため。
 
-プロジェクトの手順が、worktreeの作成と依存の導入を分けられない1つのコマンドなら、そのコマンドを先に終えてから、`rex-layout.sh`に`--chat`・`--dev`・`--storybook-cmd`をすべて渡して1回で起動する。
+プロジェクトの手順が、worktreeの作成と依存の導入を分けられない1つのコマンドなら、そのコマンドを先に終えてから、`rex-layout.sh`に`--chat`・`--dev`・`--storybook-cmd`・`--wait-url 120`をすべて渡して1回で起動する。
 依存の導入が要らないプロジェクトも同じにする。
 
 スクリプトが失敗したら、エラーと画面の末尾を読んで原因を直す。同じpaneに送り直すときは`rex-send.sh`を使い、新しいタブを作り直さない。
+`rex-layout.sh`がpaneの分割に失敗してタブを閉じた場合だけ、`rex-layout.sh`をやり直す。
 
 返されたwindowとblockのIDを保存する。
 ユーザーが既存タブを指定した場合は、確認してそのタブを使う。その場合はスクリプトを使わず、`rex split`と`rex-send.sh`で足りないpaneを補う。
@@ -166,7 +176,7 @@ Storybookは起動時にChromeをAppleScriptで開く。そのため、chrome-de
 
 ## 起動後の報告（起動のみ）
 
-開発サーバ（とStorybook）のURLは`rex-send.sh --wait-url`の出力を使い、改めてキャプチャしない。
+開発サーバ（とStorybook）のURLは`--wait-url`の出力を使い、改めてキャプチャしない。
 チャットは、起動から数秒後に1回だけキャプチャし、起動したことと信頼確認が出ていないことを確かめる。
 ブランチ、worktreeパス、Rexのwindow・block ID、チャットのセッションID（claudeはUUID、codexは特定できた場合のID）、待ち受けURLを報告して終える。
 `--wait-url`がタイムアウトした場合は、出力された画面の末尾を添えて報告する。
@@ -212,3 +222,4 @@ nvim paneでnvimが起動し、開発サーバ（Storybookを起動した場合�
 
 追加実装や片付けに使えるよう、各ハンドルを会話に残す。
 片付けを依頼された場合も、このワークフローで作成したリソースだけを閉じる。
+タブは、保存したwindow IDを指定して`rex window close -s "$REX_BLOCK" WINDOW_ID`で閉じる。
