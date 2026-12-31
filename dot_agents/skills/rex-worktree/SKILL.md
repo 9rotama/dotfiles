@@ -139,12 +139,12 @@ Storybookは起動時にChromeをAppleScriptで開く。そのため、chrome-de
 4. 依存の導入が終わったら、残りのpaneへ並行してコマンドを送る。
 
    ```sh
-   block() { jq -r ".$1" "$SCRATCH/layout.json"; }
-   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$(block dev)" --wait-url 90 -- "$DEV_CMD" > "$SCRATCH/dev.url" & DEV_P=$!
+   L="$SCRATCH/layout.json"
+   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$(jq -r .dev "$L")" --wait-url 90 -- "$DEV_CMD" > "$SCRATCH/dev.url" & DEV_P=$!
    # Storybookがあれば
-   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$(block storybook)" --wait-url 120 -- "$SB_CMD" > "$SCRATCH/sb.url" & SB_P=$!
+   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$(jq -r .storybook "$L")" --wait-url 120 -- "$SB_CMD" > "$SCRATCH/sb.url" & SB_P=$!
    # 3でチャットを起動していなければ
-   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$(block chat)" -- "$CHAT_CMD" & CHAT_P=$!
+   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$(jq -r .chat "$L")" -- "$CHAT_CMD" & CHAT_P=$!
    wait "$DEV_P" || echo "dev: exit $?"
    wait "$SB_P" || echo "storybook: exit $?"
    wait "$CHAT_P" || echo "chat: exit $?"
