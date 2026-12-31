@@ -68,10 +68,12 @@ Rexの操作は、このスキルの`scripts/`にある2つのスクリプトで
 
 スクリプトの場所は`~/.agents/skills/rex-worktree/scripts/`。
 
-Rexセッションは、このスキルを実行しているpaneのセッション（環境変数`REX_SESSION`）に固定し、新しいタブを同じセッションへ開く。
-スクリプトにも、手で打つ`rex`コマンドにも、常に`-s "$REX_SESSION"`を付け、`-s`の省略やフォーカス中のクライアントからのセッション推定、`rex new`による新規セッション作成をしない。
+Rexセッションは、このスキルを実行しているpaneのセッションに固定し、新しいタブを同じセッションへ開く。
+スクリプトにも、手で打つ`rex`コマンドにも、常に`-s "$REX_BLOCK"`を付け、`-s`の省略やフォーカス中のクライアントからのセッション推定、`rex new`による新規セッション作成をしない。
 省略すると、実行元のタブとは別のセッションにタブが開く場合があるため。
-`REX_SESSION`が未設定なら`rex whoami --json`で接続を確認し、それでも実行元のセッションを特定できなければ現在の会話でユーザーに確認する。
+`REX_BLOCK`は実行元のpaneのblock IDで、`-s`にblock IDを渡すと、Rexはそのblockを含むセッションを使う。
+`REX_SESSION`を使わないのは、ユーザーが明示的に設定する変数で、Rexがpaneのシェルに設定するものではないため。
+`REX_BLOCK`が未設定か、Rexがそのblockを見つけられなければ、セッションを推測せず現在の会話でユーザーに確認する。
 ユーザーが別のセッションを明示した場合だけ、そのセッションを使う。
 無関係なタブやpaneは保持する。
 
@@ -124,7 +126,7 @@ Storybookは起動時にChromeをAppleScriptで開く。そのため、chrome-de
 
    ```sh
    S=~/.agents/skills/rex-worktree/scripts
-   "$S/rex-layout.sh" -s "$REX_SESSION" -w "$WT" -n NAME [--storybook] \
+   "$S/rex-layout.sh" -s "$REX_BLOCK" -w "$WT" -n NAME [--storybook] \
      [--chat "$CHAT_CMD"] > "$SCRATCH/layout.json" &
    <プロジェクトの依存の導入・環境ファイルの準備>   # 出力はこのツールに残る
    wait
@@ -136,9 +138,9 @@ Storybookは起動時にChromeをAppleScriptで開く。そのため、chrome-de
 4. 依存の導入が終わったら、残りのpaneへ並行してコマンドを送る。
 
    ```sh
-   "$S/rex-send.sh" -s "$REX_SESSION" -b "$DEV_B" --wait-url 90 -- "$DEV_CMD" &
-   "$S/rex-send.sh" -s "$REX_SESSION" -b "$SB_B" --wait-url 120 -- "$SB_CMD" &
-   "$S/rex-send.sh" -s "$REX_SESSION" -b "$CHAT_B" -- "$CHAT_CMD" &   # 3で起動していなければ
+   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$DEV_B" --wait-url 90 -- "$DEV_CMD" &
+   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$SB_B" --wait-url 120 -- "$SB_CMD" &
+   "$S/rex-send.sh" -s "$REX_BLOCK" -b "$CHAT_B" -- "$CHAT_CMD" &   # 3で起動していなければ
    wait
    ```
 
